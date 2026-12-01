@@ -1,0 +1,32 @@
+name: main-gate-report
+# Reports a failed main-branch gate to fleet-errors /ingest as a P1 (kb/ops/main-gate.md). No checkout, ~5 s.
+on:
+  workflow_run:
+    workflows: ["PR checks"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  report:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Post P1 to fleet-errors
+        env:
+          FLEET_ERROR_INGEST_KEY: ${{ secrets.FLEET_ERROR_INGEST_KEY }}
+          REPO: ${{ github.repository }}
+          WF: ${{ github.event.workflow_run.name }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          e = os.environ
+          ev = {"service": "ci:" + e["REPO"], "kind": "exception", "path": e["RUN_URL"],
+                "message": "main gate failed: %s at %s %s" % (e["WF"], e["SHA"][:8], e["RUN_URL"])}
+          req = urllib.request.Request("https://fleet-errors.pinefruitdev.workers.dev/ingest?process=1", data=json.dumps([ev]).encode(), method="POST",
+                headers={"Authorization": "Bearer " + e["FLEET_ERROR_INGEST_KEY"], "Content-Type": "application/json"})
+          print(urllib.request.urlopen(req, timeout=20).status)
+          PY
