@@ -1,9 +1,7 @@
 name: Dependency audit
 
+# why: no CI on push or PR (Sky t4419u); gates run locally in guarded_deploy before deploy.
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
